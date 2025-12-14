@@ -6,6 +6,9 @@ for the 10 Queens problem (724 possible solutions)
 import random
 import numpy as np
 import time
+import tkinter as tk
+from tkinter import ttk
+from PIL import Image, ImageTk
 
 class NQueensGA:
     """
@@ -26,7 +29,7 @@ class NQueensGA:
         Initializes the genetic algorithm for the N-Queens problem
         
         Args:
-            population_size (int): Population size. Default: 724
+            population_size (int): Population size. Default: 724 (for 10 queens)
             board_size (int): Board size (N). Default: 10
         """
         self.population_size = population_size
@@ -87,9 +90,9 @@ class NQueensGA:
         best_indices = np.argsort(tournament_fitness)[:2]
         return [tournament[i] for i in best_indices]
     
-    def pmx_crossover(self, parent1, parent2):
+    def cycle_crossover(self, parent1, parent2):
         """
-        Performs PMX
+        Performs Cycle Crossover (CX)
         
         Args:
             parent1 (list): First parent
@@ -100,33 +103,30 @@ class NQueensGA:
         """
         size = len(parent1)
         
-        # Select two random crossover points
-        cx1, cx2 = sorted(random.sample(range(size), 2))
+        # Initialize children with None to track filled positions
+        child1 = [None] * size
+        child2 = [None] * size
         
-        # Initialize children
-        child1 = [-1] * size
-        child2 = [-1] * size
-        
-        # Copy the segment between crossover points
-        child1[cx1:cx2+1] = parent2[cx1:cx2+1]
-        child2[cx1:cx2+1] = parent1[cx1:cx2+1]
-        
-        # Fill remaining positions using PMX mapping
-        for i in list(range(0, cx1)) + list(range(cx2+1, size)):
-            # For child1
-            value = parent1[i]
-            while value in child1[cx1:cx2+1]:
-                idx = parent2.index(value)
-                value = parent1[idx]
-            child1[i] = value
+        # Find the cycle for the first child (starting at index 0)
+        cycle = set()
+        index = 0
+        while index not in cycle:
+            cycle.add(index)
+            # Find the value from parent2 at current index in parent1
+            value_at_p2 = parent2[index]
+            index = parent1.index(value_at_p2)
             
-            # For child2
-            value = parent2[i]
-            while value in child2[cx1:cx2+1]:
-                idx = parent1.index(value)
-                value = parent2[idx]
-            child2[i] = value
-        
+        # Construct Child 1 and Child 2 based on the cycle found
+        for i in range(size):
+            if i in cycle:
+                # Positions in the cycle are copied from P1 to C1 and P2 to C2
+                child1[i] = parent1[i]
+                child2[i] = parent2[i]
+            else:
+                # Positions outside the cycle are copied from P2 to C1 and P1 to C2
+                child1[i] = parent2[i]
+                child2[i] = parent1[i]
+                
         return child1, child2
     
     def mutation(self, chromosome):
@@ -139,10 +139,8 @@ class NQueensGA:
         Returns:
             list: Mutated chromosome
         """
-        # Mutation probability: 25%
-        if random.random() < 0.25:  
-            i, j = random.sample(range(self.board_size), 2)
-            chromosome[i], chromosome[j] = chromosome[j], chromosome[i]
+        i, j = random.sample(range(self.board_size), 2)
+        chromosome[i], chromosome[j] = chromosome[j], chromosome[i]
         return chromosome
     
     def evolve(self, max_generations=500000):
@@ -167,8 +165,8 @@ class NQueensGA:
                 # Selection
                 parents = self.tournament_selection()
                 
-                # Crossover
-                child1, child2 = self.pmx_crossover(parents[0], parents[1])
+                # Cycle Crossover (CX)
+                child1, child2 = self.cycle_crossover(parents[0], parents[1])
                 
                 # Mutation
                 child1 = self.mutation(child1)
@@ -218,22 +216,166 @@ def verify_solution(solution):
 def format_time(seconds):
     """
     Formats time in minutes and seconds
-    
-    Args:
-        seconds (float): Time in seconds
-        
-    Returns:
-        str: Formatted time string
     """
     minutes = int(seconds // 60)
-    remaining_seconds = round(seconds % 60)
+    remaining_seconds = int(round(seconds % 60))
     return f"{minutes} minutes and {remaining_seconds:.2f} seconds"
+
+class ChessBoardVisualizer:
+    """
+    Class to visualize the 10 Queens solutions on a chessboard
+    """
+    
+    def __init__(self, solutions):
+        """
+        Initializes the chessboard visualizer
+        
+        Args:
+            solutions (list): List of all 724 solutions
+        """
+        self.solutions = solutions
+        self.current_solution_index = 0
+        self.root = tk.Tk()
+        self.root.title("10 Queens Problem - Solutions Visualizer")
+        self.root.geometry("650x750")
+        
+        # Create main frame
+        main_frame = ttk.Frame(self.root, padding="10")
+        main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # Title
+        title_label = ttk.Label(main_frame, text="10 Queens Problem - Solutions Visualizer", 
+                               font=("Arial", 16, "bold"))
+        title_label.grid(row=0, column=0, columnspan=2, pady=(0, 20))
+        
+        # Dropdown for solution selection
+        ttk.Label(main_frame, text="Select Solution:").grid(row=1, column=0, sticky=tk.W, pady=5)
+        
+        self.solution_var = tk.StringVar()
+        self.solution_combo = ttk.Combobox(main_frame, textvariable=self.solution_var, 
+                                          state="readonly", width=50)
+        self.solution_combo.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=5)
+        
+        # Solution info
+        self.solution_info = ttk.Label(main_frame, text="", font=("Arial", 10))
+        self.solution_info.grid(row=2, column=0, columnspan=2, pady=5)
+        
+        # Chessboard frame
+        chessboard_frame = ttk.Frame(main_frame)
+        chessboard_frame.grid(row=3, column=0, columnspan=2, pady=20)
+        
+        # Create chessboard
+        self.canvas = tk.Canvas(chessboard_frame, width=500, height=500, bg="white")
+        self.canvas.grid(row=0, column=0)
+        
+        # Navigation buttons
+        button_frame = ttk.Frame(main_frame)
+        button_frame.grid(row=4, column=0, columnspan=2, pady=10)
+        
+        ttk.Button(button_frame, text="Previous", command=self.previous_solution).grid(row=0, column=0, padx=5)
+        ttk.Button(button_frame, text="Next", command=self.next_solution).grid(row=0, column=1, padx=5)
+        
+        # Configure grid weights
+        main_frame.columnconfigure(1, weight=1)
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(0, weight=1)
+        
+        # Populate dropdown
+        self.populate_dropdown()
+        
+        # Bind combobox selection event
+        self.solution_combo.bind('<<ComboboxSelected>>', self.on_solution_selected)
+        
+        # Display first solution
+        self.display_solution(0)
+    
+    def populate_dropdown(self):
+        """Populates the dropdown with all 724 solutions"""
+        solution_strings = []
+        for i, solution in enumerate(self.solutions, 1):
+            solution_str = f"Solution {i:3d}: {solution}"
+            solution_strings.append(solution_str)
+        self.solution_combo['values'] = solution_strings
+    
+    def on_solution_selected(self, event):
+        """Handles solution selection from dropdown"""
+        selected_index = self.solution_combo.current()
+        if selected_index >= 0:
+            self.display_solution(selected_index)
+    
+    def previous_solution(self):
+        """Displays the previous solution"""
+        if self.current_solution_index > 0:
+            self.display_solution(self.current_solution_index - 1)
+    
+    def next_solution(self):
+        """Displays the next solution"""
+        if self.current_solution_index < len(self.solutions) - 1:
+            self.display_solution(self.current_solution_index + 1)
+    
+    def display_solution(self, index):
+        """Displays the solution at the given index on the chessboard"""
+        self.current_solution_index = index
+        solution = self.solutions[index]
+        
+        # Update combobox
+        self.solution_combo.set(f"Solution {index + 1:3d}: {solution}")
+        
+        # Update solution info
+        self.solution_info.config(text=f"Solution {index + 1} of {len(self.solutions)}: Queens positions {solution}")
+        
+        # Clear canvas
+        self.canvas.delete("all")
+        
+        # Draw chessboard for 10x10
+        cell_size = 45
+        board_size = 10 * cell_size
+        
+        for row in range(10):
+            for col in range(10):
+                x1 = col * cell_size
+                y1 = row * cell_size
+                x2 = x1 + cell_size
+                y2 = y1 + cell_size
+                
+                # Alternate colors for chessboard pattern
+                if (row + col) % 2 == 0:
+                    color = "#F0D9B5"  # Light color
+                else:
+                    color = "#B58863"  # Dark color
+                
+                self.canvas.create_rectangle(x1, y1, x2, y2, fill=color, outline="")
+        
+        # Draw queens
+        for row, col in enumerate(solution):
+            x = col * cell_size + cell_size // 2
+            y = row * cell_size + cell_size // 2
+            radius = cell_size // 2 - 4
+            
+            self.canvas.create_oval(x - radius, y - radius, x + radius, y + radius, 
+                                   fill="red", outline="black", width=2)
+            
+            # Add "Q" text to make it clear it's a queen
+            self.canvas.create_text(x, y, text="Q", font=("Arial", 12, "bold"), fill="white")
+        
+        # Add row and column labels
+        for i in range(10):
+            # Row labels (0-9)
+            self.canvas.create_text(5, i * cell_size + cell_size // 2, text=str(i), 
+                                   font=("Arial", 8, "bold"), anchor=tk.W)
+            # Column labels (0-9)
+            self.canvas.create_text(i * cell_size + cell_size // 2, 5, text=str(i), 
+                                   font=("Arial", 8, "bold"), anchor=tk.N)
+    
+    def run(self):
+        """Starts the GUI main loop"""
+        self.root.mainloop()
 
 def main():
     """
     Main function that executes the algorithm and displays results
     """
-    print("Solving the 10 Queens Problem using Genetic Algorithm")
+    print("Solving the 10 Queens Problem using Genetic Algorithm (Cycle Crossover)")
     print("Goal: Find all 724 possible solutions")
     print("=" * 60)
     
@@ -241,6 +383,7 @@ def main():
     start_time = time.time()
     
     # Configuration for 10 queens and 724 solutions
+    # The population size is set to the number of expected solutions to fill the pool
     ga = NQueensGA(population_size=724, board_size=10)
     solutions = ga.evolve(max_generations=1000000)
     
@@ -253,7 +396,7 @@ def main():
     print(f"Total solutions found: {len(solutions)}")
     
     if len(solutions) == 724:
-        print("\nSuccess! All 724 solutions were found.")
+        print("\nAll 724 solutions were found.")
     else:
         print(f"\nFound {len(solutions)} out of 724.")
 
@@ -262,6 +405,11 @@ def main():
     solutions_list = sorted([list(sol) for sol in solutions])
     for i, solution in enumerate(solutions_list, 1):
         print(f"Solution {i:3d}: {solution} - Valid: {verify_solution(solution)}")
+    
+    # Start the visualizer
+    print("\nStarting visualizer...")
+    visualizer = ChessBoardVisualizer(solutions_list)
+    visualizer.run()
 
 if __name__ == "__main__":
     main()
